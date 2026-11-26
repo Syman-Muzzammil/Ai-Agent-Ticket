@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="AI-powered customer support ticket classification assistant.">
+  <title>TicketAI | Support Classification</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">
+      <span class="brand-icon">T</span>
+      <span>Ticket<span class="brand-accent">AI</span></span>
+    </a>
+    <div class="topbar-right">
+      <span class="status-dot"></span>
+      <span id="apiStatus">Connecting to API...</span>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="hero">
+      <div class="eyebrow"><span></span> CUSTOMER SUPPORT INTELLIGENCE</div>
+      <h1>Understand every ticket.<br><span>Route it intelligently.</span></h1>
+      <p>Enter a customer support message and let the assistant identify its category, summarize the issue, and help your team triage faster.</p>
+    </section>
+
+    <section class="workspace">
+      <div class="panel input-panel">
+        <div class="panel-heading">
+          <div>
+            <div class="step-label">STEP 01</div>
+            <h2>Ticket details</h2>
+          </div>
+          <span class="panel-icon">✎</span>
+        </div>
+
+        <label for="ticketInput">Customer message</label>
+        <textarea id="ticketInput" maxlength="3000" placeholder="Example: I placed an order last week, but the tracking page has not updated and my package has not arrived..."></textarea>
+        <div class="input-meta">
+          <span>Be as specific as possible.</span>
+          <span id="charCount">0 / 3000</span>
+        </div>
+
+        <div class="settings-grid">
+          <div>
+            <label for="modeSelect">Classification engine</label>
+            <select id="modeSelect">
+              <option value="local">Local ML model (free)</option>
+              <option value="live">Live LLM (API key required)</option>
+            </select>
+          </div>
+          <div>
+            <label for="promptSelect">Prompt version</label>
+            <select id="promptSelect">
+              <option value="v2">V2 · Detailed + few-shot</option>
+              <option value="v1">V1 · Basic prompt</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="classifyBtn" class="primary-btn">
+          <span>Classify ticket</span><span aria-hidden="true">→</span>
+        </button>
+        <p class="privacy-note">Your ticket is processed by your local backend. Live mode sends it to your configured LLM provider.</p>
+      </div>
+
+      <div class="panel result-panel" id="resultPanel">
+        <div class="panel-heading">
+          <div>
+            <div class="step-label">STEP 02</div>
+            <h2>Classification result</h2>
+          </div>
+          <span class="panel-icon">✦</span>
+        </div>
+        <div id="emptyState" class="empty-state">
+          <div class="empty-illustration">✧</div>
+          <h3>Your result will appear here</h3>
+          <p>Submit a customer ticket to see its predicted category, confidence score and summary.</p>
+        </div>
+        <div id="loadingState" class="loading-state hidden">
+          <div class="spinner"></div>
+          <p>Analyzing your ticket...</p>
+        </div>
+        <div id="resultContent" class="hidden">
+          <div class="result-label">PREDICTED CATEGORY</div>
+          <div class="category-pill"><span class="category-dot"></span><span id="categoryName">—</span></div>
+          <div class="confidence-row">
+            <span>Model confidence</span><strong id="confidenceValue">—</strong>
+          </div>
+          <div class="progress-track"><div id="confidenceBar" class="progress-fill"></div></div>
+          <div class="result-divider"></div>
+          <div class="result-label">TICKET SUMMARY</div>
+          <p id="summaryText" class="summary-text"></p>
+          <div class="result-label rationale-label">WHY THIS CATEGORY?</div>
+          <p id="rationaleText" class="rationale-text"></p>
+          <div class="model-foot"><span>MODEL</span><span id="modelName">—</span></div>
+        </div>
+        <div id="errorState" class="error-state hidden"></div>
+      </div>
+    </section>
+
+    <section class="categories-section">
+      <div class="section-heading">
+        <div><div class="step-label">CLASSIFICATION LABELS</div><h2>10 supported categories</h2></div>
+        <span class="count-badge">10 CATEGORIES</span>
+      </div>
+      <div id="categoryGrid" class="category-grid">
+        <div class="category-card skeleton"></div><div class="category-card skeleton"></div>
+        <div class="category-card skeleton"></div><div class="category-card skeleton"></div>
+      </div>
+    </section>
+
+    <section class="evaluation-strip">
+      <div>
+        <div class="step-label">MODEL PERFORMANCE</div>
+        <h2>Evaluate on unseen tickets</h2>
+        <p>Run evaluation against the held-out evaluation split, not the training records.</p>
+      </div>
+      <button id="evaluateBtn" class="secondary-btn">Run evaluation ↗</button>
+    </section>
+    <section id="evaluationResult" class="evaluation-result hidden"></section>
+  </main>
+
+  <footer><span>TicketAI</span> · AI-Powered Ticket Classification Assistant · Built with Python & FastAPI</footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>
