@@ -1,80 +1,55 @@
-import os
-from contextlib import asynccontextmanager
+"""FastAPI server for the fully local ticket assistant."""
 from pathlib import Path
 
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-from config import CATEGORIES, CATEGORY_DESCRIPTIONS
-from ml_model import train_model
-from schemas import ClassifyRequest, TicketResult
-from ml_model import predict_local
-from llm_service import predict_live
+from service import analyze_ticket, get_model_status, train_and_save_model
 
-load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent
+app = FastAPI(title="Offline AI Ticket Assistant", version="1.0.0")
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    train_model()
-    yield
 
-app = FastAPI(
-    title="AI Ticket Classification Assistant",
-    description="Classifies customer support tickets into 10 categories.",
-    version="1.0.0",
-    lifespan=lifespan
-)
-app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+class TicketRequest(BaseModel):
+    ticket: str = Field(min_length=1, max_length=2000)
 
-@app.get("/", response_class=HTMLResponse)
+
+@app.on_event("startup")
+def startup_event():
+    # Train once on first launch; subsequent launches load the saved local model.
+    train_and_save_model(force=False)
+
+
+@app.get("/", include_in_schema=False)
 def home():
-    return (BASE_DIR / "templates" / "index.html").read_text(encoding="utf-8")
+    return FileResponse(BASE_DIR / "index.html")
 
-@app.get("/api/health")
-def health():
-    return {"status": "running", "categories": len(CATEGORIES)}
 
-@app.get("/api/categories")
-def categories():
-    return [{"name": name, "description": CATEGORY_DESCRIPTIONS[name]}
-            for name in CATEGORIES]
-
-@app.post("/api/classify", response_model=TicketResult)
-def classify(request: ClassifyRequest):
-    mode = request.mode or os.getenv("LLM_MODE", "local").lower()
+@app.post("/api/chat")
+def chat(request: TicketRequest):
     try:
-        if mode == "live":
-            return predict_live(request.ticket, request.prompt_version)
-        category, confidence = predict_local(request.ticket)
-        # Extractive summary: preserves customer wording rather than inventing resolution.
-        summary = request.ticket.strip()
-        if len(summary) > 240:
-            summary = summary[:237].rsplit(" ", 1)[0] + "..."
-        return TicketResult(
-            category=category,
-            summary=summary,
-            confidence=confidence,
-            rationale=f"The local TF-IDF and Logistic Regression model matched this ticket most strongly to {category.replace('_', ' ')}.",
-            model_used="TF-IDF + Logistic Regression"
-        )
-    except (ValueError, RuntimeError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
-    except Exception:
-        raise HTTPException(status_code=500, detail="Classification failed. Check the server terminal.")
+        return analyze_ticket(request.ticket)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        # Keep internal exception details out of the browser response.
+        raise HTTPException(
+            status_code=500,
+            detail="The local classifier could not process this ticket. Check the VS Code terminal."
+        ) from exc
 
-@app.get("/api/evaluate")
-def evaluate():
-    from evaluate import run_evaluation
-    return run_evaluation(save_files=True)
 
-@app.get("/api/sample-tickets")
-def sample_tickets():
-    import pandas as pd
-    from config import DATA_PATH
-    df = pd.read_csv(DATA_PATH)
-    dev = df[df["split"].str.lower() == "dev"].head(5)
-    return [{"ticket": r.ticket, "category": r.expected_category}
-            for r in dev.itertuples(index=False)]
+@app.get("/api/status")
+def status():
+    return get_model_status()
+
+
+@app.post("/api/retrain")
+def retrain():
+    try:
+        result = train_and_save_model(force=True)
+        return {"message": "The local model has been retrained.", **result}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
